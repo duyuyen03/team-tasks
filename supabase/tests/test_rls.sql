@@ -64,3 +64,26 @@ set request.jwt.claim.sub='00000000-0000-0000-0000-000000000004';
 select count(*) from public.tasks;
 \echo '--- anon thấy (phải LỖI quyền)'
 reset role; set role anon; select count(*) from public.tasks;
+set role authenticated;
+\echo '--- An ghi ô của task mình (mong đợi: có giá trị)'
+set request.jwt.claim.sub='00000000-0000-0000-0000-000000000003';
+select public.set_task_prop((select id from tasks where title='Task của An'), 'c1', '"ABC"');
+select public.set_task_prop((select id from tasks where title='Task của An'), 'c2', '5');
+select title, props from tasks where title='Task của An';
+\echo '--- An ghi ô task của Bình (task_visibility=all nên thấy, nhưng không được sửa -> props không đổi)'
+select public.set_task_prop((select id from tasks where title='Task của Bình'), 'c1', '"hack"');
+reset role; select title, props from tasks where title='Task của Bình'; set role authenticated;
+\echo '--- Xoá ô bằng null'
+set request.jwt.claim.sub='00000000-0000-0000-0000-000000000003';
+select public.set_task_prop((select id from tasks where title='Task của An'), 'c2', 'null');
+select props from tasks where title='Task của An';
+\echo '--- Manager ghi ô task Bình (OK)'
+set request.jwt.claim.sub='00000000-0000-0000-0000-000000000002';
+select public.set_task_prop((select id from tasks where title='Task của Bình'), 'c1', '"OK"');
+select props from tasks where title='Task của Bình';
+\echo '--- An sửa cột của trang (mong đợi 0 dòng - không phải quản lý trang)'
+set request.jwt.claim.sub='00000000-0000-0000-0000-000000000003';
+update pages set columns='[{"id":"x","name":"hack","type":"text"}]';
+reset role; select columns from pages; set role authenticated;
+\echo '--- anon gọi hàm (mong đợi LỖI)'
+reset role; set role anon; select public.set_task_prop(gen_random_uuid(),'a','1');
