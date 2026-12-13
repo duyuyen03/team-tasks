@@ -4,7 +4,7 @@ Next.js 15 + Supabase (Postgres, đăng nhập, realtime). Mọi quyền truy c�
 
 ## Tính năng
 
-- **3 loại trang:** Bảng công việc (Kanban + danh sách, kéo thả), Tài liệu (Markdown), Báo cáo tiến độ (tự tổng hợp từ các bảng).
+- **3 loại trang:** Bảng công việc (dạng **Bảng kiểu Notion** với cột tự thêm, hoặc Kanban kéo thả), Tài liệu (Markdown), Báo cáo tiến độ (tự tổng hợp từ các bảng).
 - **Phân quyền theo vai trò:**
   - **Admin**: thấy mọi trang, quản lý tài khoản và vai trò.
   - **Quản lý**: được tạo trang mới.
@@ -39,6 +39,15 @@ npm run dev                  # mở http://localhost:3000
 4. Bấm Deploy. Có thể gắn domain riêng trong phần Settings → Domains.
 
 > `SUPABASE_SERVICE_ROLE_KEY` chỉ dùng ở server (route `/api/users`) để admin tạo tài khoản. Không đặt tiền tố `NEXT_PUBLIC_` cho khoá này.
+
+## Bảng kiểu Notion
+- Trong trang công việc, chọn **▦ Bảng**. Mỗi ô sửa trực tiếp, lưu khi rời ô hoặc nhấn Enter.
+- Người quản lý trang bấm **＋** ở cuối hàng tiêu đề để thêm cột: Văn bản, Số, Chọn một, Chọn nhiều, Ngày, Checkbox, Người, Link.
+- Di chuột lên tiêu đề cột và bấm **⋯** để đổi tên, sửa lựa chọn hoặc xoá cột. Bấm tên cột để sắp xếp.
+- Nhân viên điền được các cột tuỳ chỉnh trên task của chính mình, nhưng không thêm/xoá cột được.
+
+### Cập nhật database cho tính năng bảng (project tạo trước bản này)
+Chạy `supabase/migrations/002_table_columns.sql` một lần trong Supabase > SQL Editor. Project mới chạy `schema.sql` thì đã có sẵn.
 
 ## Sử dụng
 1. Đăng nhập bằng tài khoản admin → **Thành viên & vai trò** → *Thêm thành viên* (email, mật khẩu tạm, vai trò).
