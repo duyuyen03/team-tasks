@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { PRIORITIES, STATUSES, displayName, type Priority, type Profile, type Status, type Task } from "@/lib/types";
+import { PRIORITIES, STATUSES, displayName, type Column, type Priority, type Profile, type Status, type Task } from "@/lib/types";
 import Modal from "./Modal";
+import PropEditor from "./PropEditor";
 
 export default function TaskEditor({
-  task, defaultStatus, pageId, me, canEdit, assignable, onClose, onSaved,
+  task, defaultStatus, pageId, me, canEdit, assignable, columns = [], onClose, onSaved,
 }: {
   task: Task | null;
   defaultStatus: Status;
@@ -14,6 +15,7 @@ export default function TaskEditor({
   me: Profile;
   canEdit: boolean;
   assignable: Profile[];
+  columns?: Column[];
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -26,6 +28,9 @@ export default function TaskEditor({
   const [priority, setPriority] = useState<Priority>(task?.priority ?? "medium");
   const [assignee, setAssignee] = useState<string>(task ? task.assignee_id ?? "" : canEdit ? "" : me.id);
   const [due, setDue] = useState(task?.due_date ?? "");
+  const [props, setProps] = useState<Record<string, unknown>>(task?.props ?? {});
+  const setPropValue = (k: string, v: unknown) =>
+    setProps((p) => { const n = { ...p }; if (v == null) delete n[k]; else n[k] = v; return n; });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -37,8 +42,8 @@ export default function TaskEditor({
     setSaving(true);
     setError(null);
     const payload = full
-      ? { title: title.trim(), description, status, priority, assignee_id: assignee || null, due_date: due || null }
-      : { description, status };
+      ? { title: title.trim(), description, status, priority, assignee_id: assignee || null, due_date: due || null, props }
+      : { description, status, props };
     const { error } = isNew
       ? await supabase.from("tasks").insert({ ...payload, page_id: pageId })
       : await supabase.from("tasks").update(payload).eq("id", task!.id);
@@ -87,6 +92,17 @@ export default function TaskEditor({
             <input type="date" className="input" value={due} disabled={!full} onChange={(e) => setDue(e.target.value)} />
           </div>
         </div>
+
+        {columns.length > 0 && (
+          <div className="grid grid-cols-1 gap-3 rounded-md bg-stone-50 p-3 md:grid-cols-2">
+            {columns.map((c) => (
+              <div key={c.id}>
+                <span className="label">{c.name}</span>
+                <PropEditor col={c} value={props[c.id]} people={assignable} onSave={(v) => setPropValue(c.id, v)} />
+              </div>
+            ))}
+          </div>
+        )}
 
         <div>
           <label className="label" htmlFor="t-desc">Mô tả / cập nhật tiến độ</label>

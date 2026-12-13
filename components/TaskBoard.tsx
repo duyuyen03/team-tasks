@@ -1,22 +1,34 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
   PRIORITIES, STATUSES, displayName, formatDate, isOverdue,
-  type Profile, type Status, type Task,
+  type Column, type Profile, type Status, type Task,
 } from "@/lib/types";
 import Avatar from "./Avatar";
+import TableView from "./TableView";
 import TaskEditor from "./TaskEditor";
 import type { PageCtx } from "./PageView";
 
 export default function TaskBoard({ page, members, profiles, me, permission }: PageCtx) {
   const supabase = useMemo(() => createClient(), []);
+  const router = useRouter();
   const canEdit = permission === "edit";
+  const [columns, setColumns] = useState<Column[]>(page.columns ?? []);
+  useEffect(() => setColumns(page.columns ?? []), [page.columns]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<"board" | "list">("board");
+  const [view, setView] = useState<"table" | "board">("table");
+  useEffect(() => {
+    try { if (localStorage.getItem(`view-${page.id}`) === "board") setView("board"); } catch { /* bỏ qua */ }
+  }, [page.id]);
+  const chooseView = (v: "table" | "board") => {
+    setView(v);
+    try { localStorage.setItem(`view-${page.id}`, v); } catch { /* bỏ qua */ }
+  };
   const [assigneeFilter, setAssigneeFilter] = useState<string>("all");
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<Task | "new" | null>(null);
@@ -70,6 +82,40 @@ export default function TaskBoard({ page, members, profiles, me, permission }: P
     }
   }
 
+  async function updateTask(id: string, patch: Partial<Task>) {
+    setTasks((ts) => ts.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+    const { error } = await supabase.from("tasks").update(patch).eq("id", id);
+    if (error) { setError(error.message); load(); }
+  }
+
+  async function setProp(id: string, key: string, value: unknown) {
+    setTasks((ts) => ts.map((x) => {
+      if (x.id !== id) return x;
+      const props = { ...(x.props ?? {}) };
+      if (value == null) delete props[key]; else props[key] = value;
+      return { ...x, props };
+    }));
+    const { error } = await supabase.rpc("set_task_prop", { p_task: id, p_key: key, p_value: value ?? null });
+    if (error) { setError(error.message); load(); }
+  }
+
+  async function createRow(title: string) {
+    const { error } = await supabase.from("tasks").insert({
+      page_id: page.id, title, assignee_id: canEdit ? null : me.id,
+      ...(assigneeFilter !== "all" && assigneeFilter !== "none" && canEdit ? { assignee_id: assigneeFilter } : {}),
+    });
+    if (error) setError(error.message);
+    else load();
+  }
+
+  async function saveColumns(next: Column[]) {
+    const prev = columns;
+    setColumns(next);
+    const { error } = await supabase.from("pages").update({ columns: next }).eq("id", page.id);
+    if (error) { setError(error.message); setColumns(prev); }
+    else router.refresh();
+  }
+
   const seesAll = canEdit || page.task_visibility === "all";
 
   return (
@@ -82,10 +128,10 @@ export default function TaskBoard({ page, members, profiles, me, permission }: P
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="flex rounded-md border border-line bg-white p-0.5">
-          {(["board", "list"] as const).map((v) => (
-            <button key={v} onClick={() => setView(v)}
+          {(["table", "board"] as const).map((v) => (
+            <button key={v} onClick={() => chooseView(v)}
               className={`rounded px-3 py-1 text-sm ${view === v ? "bg-stone-100 font-medium" : "text-ink-soft"}`}>
-              {v === "board" ? "Kanban" : "Danh sách"}
+              {v === "table" ? "▦ Bảng" : "▥ Kanban"}
             </button>
           ))}
         </div>
@@ -141,46 +187,19 @@ export default function TaskBoard({ page, members, profiles, me, permission }: P
           })}
         </div>
       ) : (
-        <div className="card overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="border-b border-line text-left text-xs text-ink-faint">
-              <tr>
-                <th className="px-4 py-2 font-medium">Task</th>
-                <th className="px-4 py-2 font-medium">Trạng thái</th>
-                <th className="px-4 py-2 font-medium">Ưu tiên</th>
-                <th className="px-4 py-2 font-medium">Phụ trách</th>
-                <th className="px-4 py-2 font-medium">Hạn</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {filtered.length === 0 && (
-                <tr><td colSpan={5} className="px-4 py-10 text-center text-ink-faint">Chưa có task nào</td></tr>
-              )}
-              {filtered.map((t) => {
-                const pr = PRIORITIES.find((p) => p.key === t.priority)!;
-                const a = t.assignee_id ? byId.get(t.assignee_id) : null;
-                return (
-                  <tr key={t.id} className="cursor-pointer hover:bg-stone-50" onClick={() => setEditing(t)}>
-                    <td className="px-4 py-2.5 font-medium">{t.title}</td>
-                    <td className="px-4 py-2.5" onClick={(e) => e.stopPropagation()}>
-                      <select className="rounded border border-transparent bg-transparent py-0.5 text-sm hover:border-line disabled:opacity-100"
-                        value={t.status} disabled={!canMove(t)} onChange={(e) => moveTo(t.id, e.target.value as Status)}>
-                        {STATUSES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-                      </select>
-                    </td>
-                    <td className="px-4 py-2.5"><span className={`chip ${pr.cls}`}>{pr.label}</span></td>
-                    <td className="px-4 py-2.5">
-                      <span className="flex items-center gap-2"><Avatar profile={a} />{displayName(a)}</span>
-                    </td>
-                    <td className={`px-4 py-2.5 ${isOverdue(t) ? "font-medium text-red-700" : "text-ink-soft"}`}>
-                      {formatDate(t.due_date)}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <TableView
+          tasks={filtered}
+          columns={columns}
+          people={assignable}
+          byId={byId}
+          me={me}
+          canEdit={canEdit}
+          onOpen={(t) => setEditing(t)}
+          onUpdate={updateTask}
+          onSetProp={setProp}
+          onCreate={createRow}
+          onColumnsChange={saveColumns}
+        />
       )}
 
       {editing && (
@@ -191,6 +210,7 @@ export default function TaskBoard({ page, members, profiles, me, permission }: P
           me={me}
           canEdit={canEdit}
           assignable={assignable}
+          columns={columns}
           onClose={() => setEditing(null)}
           onSaved={() => { setEditing(null); load(); }}
         />
