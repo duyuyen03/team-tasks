@@ -11,8 +11,40 @@ export interface Profile {
   role: Role;
 }
 
+export type ColumnType = "text" | "number" | "select" | "multi" | "date" | "checkbox" | "person" | "url";
+
+export interface Column {
+  id: string;
+  name: string;
+  type: ColumnType;
+  options?: string[];
+  width?: number;
+}
+
+export const COLUMN_TYPES: { key: ColumnType; label: string; icon: string }[] = [
+  { key: "text", label: "Văn bản", icon: "≡" },
+  { key: "number", label: "Số", icon: "#" },
+  { key: "select", label: "Chọn một", icon: "◉" },
+  { key: "multi", label: "Chọn nhiều", icon: "☰" },
+  { key: "date", label: "Ngày", icon: "📅" },
+  { key: "checkbox", label: "Checkbox", icon: "☑" },
+  { key: "person", label: "Người", icon: "👤" },
+  { key: "url", label: "Link", icon: "🔗" },
+];
+
+const OPTION_COLORS = [
+  "bg-stone-200 text-stone-800", "bg-sky-100 text-sky-800", "bg-emerald-100 text-emerald-800",
+  "bg-amber-100 text-amber-900", "bg-rose-100 text-rose-800", "bg-violet-100 text-violet-800",
+  "bg-orange-100 text-orange-900", "bg-teal-100 text-teal-800",
+];
+export function optionColor(col: Column, value: string) {
+  const i = (col.options ?? []).indexOf(value);
+  return OPTION_COLORS[(i < 0 ? 0 : i) % OPTION_COLORS.length];
+}
+
 export interface Page {
   id: string;
+  columns: Column[];
   title: string;
   icon: string;
   type: PageType;
@@ -39,6 +71,7 @@ export interface Task {
   assignee_id: string | null;
   due_date: string | null;
   position: number;
+  props: Record<string, unknown>;
   created_by: string;
   created_at: string;
   updated_at: string;
